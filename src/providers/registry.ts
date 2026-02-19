@@ -39,7 +39,7 @@ export function initProvidersFromConfig(configs: ProviderConfig[]): void {
 
 function registerBuiltInProviders(): void {
   // Auto-register providers based on available API keys
-  if (process.env.ANTHROPIC_API_KEY && !providers.has('anthropic')) {
+  if ((process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN) && !providers.has('anthropic')) {
     registerProvider({ id: 'anthropic', type: 'anthropic' });
   }
   if (process.env.OPENAI_API_KEY && !providers.has('openai')) {

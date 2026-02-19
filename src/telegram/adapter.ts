@@ -63,8 +63,12 @@ export class TelegramAdapter implements ChannelPlugin {
     // Start bot
     const webhookCfg = cfg.telegram.webhook;
     if (webhookCfg?.enabled && webhookCfg.url) {
-      // Webhook mode - handled by gateway HTTP server
-      log.info('Telegram webhook mode configured');
+      // Webhook mode - register webhook with Telegram API
+      await this.bot.api.setWebhook(webhookCfg.url, {
+        secret_token: webhookCfg.secretToken,
+      });
+      this.running = true;
+      log.info({ url: webhookCfg.url }, 'Telegram webhook set');
     } else {
       // Long polling
       this.bot.start({
@@ -110,6 +114,11 @@ export class TelegramAdapter implements ChannelPlugin {
 
   getBot(): Bot | null {
     return this.bot;
+  }
+
+  async handleWebhookUpdate(update: unknown): Promise<void> {
+    if (!this.bot) throw new Error('Telegram bot not started');
+    await this.bot.handleUpdate(update as Parameters<Bot['handleUpdate']>[0]);
   }
 
   private isAllowed(ctx: Context): boolean {

@@ -65,6 +65,40 @@ export function writeDefaultConfig(path?: string): void {
   log.info({ path: configPath }, 'Default config written');
 }
 
+export function saveConfig(patch: Record<string, unknown>): void {
+  const configPath = getConfigPath();
+  const current = getConfig();
+  const cloned = JSON.parse(JSON.stringify(current));
+  const merged = deepMerge(cloned, patch);
+
+  const result = MineclawConfigSchema.safeParse(merged);
+  if (!result.success) {
+    const issues = result.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join(', ');
+    throw new ConfigError(`Invalid config after patch: ${issues}`, result.error.issues);
+  }
+
+  const content = JSON5.stringify(result.data, null, 2);
+  writeFileSync(configPath, content, 'utf-8');
+  currentConfig = result.data;
+  log.info('Config saved to disk');
+}
+
+function deepMerge(target: Record<string, unknown>, source: Record<string, unknown>): Record<string, unknown> {
+  for (const key of Object.keys(source)) {
+    const srcVal = source[key];
+    const tgtVal = target[key];
+    if (
+      srcVal && typeof srcVal === 'object' && !Array.isArray(srcVal) &&
+      tgtVal && typeof tgtVal === 'object' && !Array.isArray(tgtVal)
+    ) {
+      target[key] = deepMerge(tgtVal as Record<string, unknown>, srcVal as Record<string, unknown>);
+    } else {
+      target[key] = srcVal;
+    }
+  }
+  return target;
+}
+
 function applyEnvOverrides(config: Record<string, unknown>): Record<string, unknown> {
   const result = { ...config };
 

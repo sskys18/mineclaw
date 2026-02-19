@@ -3,6 +3,7 @@ import { z } from 'zod';
 // Provider config
 const ProviderProfileSchema = z.object({
   apiKey: z.string().optional(),
+  authToken: z.string().optional(),
   baseURL: z.string().url().optional(),
   headers: z.record(z.string()).optional(),
 });

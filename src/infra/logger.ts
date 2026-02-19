@@ -1,22 +1,40 @@
 import pino from 'pino';
 import { resolve } from 'node:path';
 import { mkdirSync, appendFileSync } from 'node:fs';
-import { getDataDir } from './paths.js';
+import { getDataDir, appLogPath } from './paths.js';
 
 let rootLogger: pino.Logger | null = null;
+let logFilePath: string | null = null;
+
+export function getLogFilePath(): string {
+  if (!logFilePath) logFilePath = appLogPath();
+  return logFilePath;
+}
 
 export function initLogger(level = 'info'): pino.Logger {
   if (rootLogger) return rootLogger;
 
+  logFilePath = appLogPath();
+
   rootLogger = pino({
     level,
     transport: {
-      target: 'pino-pretty',
-      options: {
-        colorize: true,
-        translateTime: 'HH:MM:ss',
-        ignore: 'pid,hostname',
-      },
+      targets: [
+        {
+          target: 'pino-pretty',
+          options: {
+            colorize: true,
+            translateTime: 'HH:MM:ss',
+            ignore: 'pid,hostname',
+          },
+          level,
+        },
+        {
+          target: 'pino/file',
+          options: { destination: logFilePath, mkdir: true },
+          level,
+        },
+      ],
     },
   });
 

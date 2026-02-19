@@ -60,3 +60,7 @@ export function pairedDevicesPath(): string {
 export function auditLogPath(): string {
   return resolveDataPath('logs', 'audit.jsonl');
 }
+
+export function appLogPath(): string {
+  return resolveDataPath('logs', 'mineclaw.log');
+}

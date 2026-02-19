@@ -2,6 +2,9 @@ import { Router, type Request, type Response, type NextFunction } from 'express'
 import { authenticateRequest } from './auth.js';
 import { getConfig } from '../config/loader.js';
 import { AuthError } from '../shared/errors.js';
+import { checkRateLimit, recordAuthFailure, isBanned } from '../auth/rate-limiter.js';
+import { getChannel } from '../channels/registry.js';
+import type { TelegramAdapter } from '../telegram/adapter.js';
 import { createSubLogger } from '../infra/logger.js';
 import { version } from '../version.js';
 
@@ -20,6 +23,43 @@ export function createHttpRouter(): Router {
     });
   });
 
+  // Telegram webhook endpoint (uses Telegram's own secret token, not gateway auth)
+  router.post('/telegram/webhook', (req: Request, res: Response) => {
+    const cfg = getConfig();
+    const secretToken = cfg.telegram.webhook?.secretToken;
+    const headerToken = req.headers['x-telegram-bot-api-secret-token'];
+    if (secretToken && headerToken !== secretToken) {
+      res.status(403).json({ error: { code: 'FORBIDDEN', message: 'Invalid secret token' } });
+      return;
+    }
+    const adapter = getChannel('telegram') as TelegramAdapter | undefined;
+    if (!adapter || !adapter.isRunning()) {
+      res.status(503).json({ error: { code: 'UNAVAILABLE', message: 'Telegram adapter not running' } });
+      return;
+    }
+    adapter.handleWebhookUpdate(req.body).then(() => {
+      res.json({ ok: true });
+    }).catch((err) => {
+      log.error({ err }, 'Telegram webhook error');
+      res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Webhook processing failed' } });
+    });
+  });
+
+  // Rate-limit middleware (before auth)
+  router.use((req: Request, res: Response, next: NextFunction) => {
+    const cfg = getConfig();
+    const ip = req.ip || req.socket.remoteAddress || 'unknown';
+    if (isBanned(ip)) {
+      res.status(429).json({ error: { code: 'RATE_LIMITED', message: 'Too many requests' } });
+      return;
+    }
+    if (!checkRateLimit(ip, 'http', cfg.rateLimit)) {
+      res.status(429).json({ error: { code: 'RATE_LIMITED', message: 'Too many requests' } });
+      return;
+    }
+    next();
+  });
+
   // Auth middleware for all other routes
   router.use((req: Request, res: Response, next: NextFunction) => {
     try {
@@ -27,6 +67,9 @@ export function createHttpRouter(): Router {
       next();
     } catch (err) {
       if (err instanceof AuthError) {
+        const cfg = getConfig();
+        const ip = req.ip || req.socket.remoteAddress || 'unknown';
+        recordAuthFailure(ip, cfg.rateLimit);
         res.status(401).json({ error: { code: 'AUTH_ERROR', message: err.message } });
         return;
       }

@@ -26,6 +26,7 @@ import { loadHooks } from '../hooks/loader.js';
 import { dispatchHookEvent } from '../hooks/registry.js';
 import { startCronService, stopCronService } from '../cron/service.js';
 import { initMemoryDb, closeMemoryDb } from '../memory/schema.js';
+import { compressOldSessions } from '../memory/compressor.js';
 import { version } from '../version.js';
 
 const log = createSubLogger('gateway');
@@ -34,6 +35,8 @@ let httpServer: Server | null = null;
 let wss: WebSocketServer | null = null;
 let healthPingInterval: ReturnType<typeof setInterval> | null = null;
 let tickInterval: ReturnType<typeof setInterval> | null = null;
+let compressionTimeout: ReturnType<typeof setTimeout> | null = null;
+let compressionInterval: ReturnType<typeof setInterval> | null = null;
 
 export interface GatewayOptions {
   configPath?: string;
@@ -130,6 +133,23 @@ export async function startGateway(opts: GatewayOptions = {}): Promise<void> {
   // Start cron service
   startCronService();
 
+  // Schedule session compression (if memory is enabled)
+  if (cfg.memory.enabled) {
+    const runCompression = async () => {
+      try {
+        const count = await compressOldSessions();
+        if (count > 0) log.info({ count }, 'Session compression completed');
+      } catch (err) {
+        log.error({ err }, 'Session compression failed');
+      }
+    };
+    // Run once after 5 minutes (let startup settle), then daily
+    compressionTimeout = setTimeout(() => {
+      runCompression();
+      compressionInterval = setInterval(runCompression, 24 * 60 * 60 * 1000);
+    }, 5 * 60 * 1000);
+  }
+
   // Fire boot hook
   dispatchHookEvent('boot', { timestamp: new Date().toISOString() });
 
@@ -147,6 +167,8 @@ export async function startGateway(opts: GatewayOptions = {}): Promise<void> {
     stopConfigReloader();
     if (healthPingInterval) clearInterval(healthPingInterval);
     if (tickInterval) clearInterval(tickInterval);
+    if (compressionTimeout) clearTimeout(compressionTimeout);
+    if (compressionInterval) clearInterval(compressionInterval);
     if (wss) {
       for (const client of wss.clients) {
         client.close(1001, 'Server shutting down');

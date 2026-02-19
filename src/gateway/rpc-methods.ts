@@ -1,5 +1,5 @@
 import type { RpcHandler, ConnectionContext, GatewaySocket, ChatEvent } from './types.js';
-import { getConfig, reloadConfig } from '../config/loader.js';
+import { getConfig, reloadConfig, saveConfig } from '../config/loader.js';
 import { listMethods } from './rpc-router.js';
 import { getClientCount } from './event-stream.js';
 import { runAgent, abortRun } from '../agents/runner.js';
@@ -12,7 +12,8 @@ import { listSkills } from '../skills/loader.js';
 import { listScheduledJobs, runJobNow } from '../cron/service.js';
 import { getRecentRuns } from '../cron/store.js';
 import { requestPairing, approvePairing, revokePairing, loadPairedDevices, listPendingRequests } from '../auth/pairing.js';
-import { createSubLogger, auditLog } from '../infra/logger.js';
+import { createSubLogger, auditLog, getLogFilePath } from '../infra/logger.js';
+import { readFileSync, existsSync } from 'node:fs';
 import { generateId } from '../shared/utils.js';
 import { version } from '../version.js';
 
@@ -64,8 +65,18 @@ export function getFoundationMethods(): Record<string, RpcHandler> {
     'config.set': async (params: unknown, ctx: ConnectionContext) => {
       const { path, value } = (params || {}) as { path: string; value: unknown };
       if (!path) throw new Error('path required');
+      // Build nested patch from dot-path, e.g. "gateway.port" → { gateway: { port: value } }
+      const parts = path.split('.');
+      let patch: Record<string, unknown> = {};
+      let current = patch;
+      for (let i = 0; i < parts.length - 1; i++) {
+        current[parts[i]] = {};
+        current = current[parts[i]] as Record<string, unknown>;
+      }
+      current[parts[parts.length - 1]] = value;
+      saveConfig(patch);
       log.info({ path, actor: ctx.connId }, 'Config set via RPC');
-      auditLog({ event: 'config.set', details: { path, actor: ctx.connId } });
+      auditLog({ event: 'config.set', details: { path, value, actor: ctx.connId } });
       return { ok: true };
     },
 
@@ -77,8 +88,33 @@ export function getFoundationMethods(): Record<string, RpcHandler> {
     'methods.list': async () => ({ methods: listMethods() }),
 
     'logs.tail': async (params: unknown) => {
-      const { lines = 50 } = (params || {}) as { lines?: number };
-      return { lines: [], count: 0 };
+      const { lines: count = 50, level } = (params || {}) as { lines?: number; level?: string };
+      const logPath = getLogFilePath();
+      if (!existsSync(logPath)) return { lines: [], count: 0 };
+      try {
+        const raw = readFileSync(logPath, 'utf-8');
+        const allLines = raw.trim().split('\n').filter(Boolean);
+        let entries: unknown[] = [];
+        for (const line of allLines) {
+          try {
+            const parsed = JSON.parse(line);
+            if (level && parsed.level != null) {
+              // pino uses numeric levels: 10=trace, 20=debug, 30=info, 40=warn, 50=error, 60=fatal
+              const levelMap: Record<string, number> = { trace: 10, debug: 20, info: 30, warn: 40, error: 50, fatal: 60 };
+              const minLevel = levelMap[level] ?? 0;
+              if (parsed.level < minLevel) continue;
+            }
+            entries.push(parsed);
+          } catch {
+            // Skip non-JSON lines
+          }
+        }
+        const capped = Math.min(count, 500);
+        const result = entries.slice(-capped);
+        return { lines: result, count: result.length };
+      } catch {
+        return { lines: [], count: 0 };
+      }
     },
 
     // --- Chat ---
@@ -202,6 +238,26 @@ export function getFoundationMethods(): Record<string, RpcHandler> {
           name: s.name,
           description: s.description,
           triggers: s.triggers,
+        })),
+      };
+    },
+
+    'skills.status': async (params: unknown) => {
+      const { agentId } = (params || {}) as { agentId?: string };
+      const cfg = getConfig();
+      const skills = listSkills();
+      // Find agent's skill config (if any)
+      const agent = agentId
+        ? cfg.agents.list.find((a) => a.id === agentId)
+        : cfg.agents.list.find((a) => a.id === cfg.agents.default) || cfg.agents.list[0];
+      const agentSkillIds = agent?.skills; // undefined means all enabled
+
+      return {
+        skills: skills.map((s) => ({
+          id: s.id,
+          name: s.name,
+          description: s.description,
+          enabled: agentSkillIds ? agentSkillIds.includes(s.id) : true,
         })),
       };
     },

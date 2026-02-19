@@ -7,6 +7,7 @@ import { dispatchRpc, listMethods } from './rpc-router.js';
 import { addClient, removeClient, sendEvent } from './event-stream.js';
 import { registerSocket, unregisterSocket } from './rpc-methods.js';
 import { getConfig } from '../config/loader.js';
+import { checkRateLimit, recordAuthFailure, resetAuthFailures, isBanned } from '../auth/rate-limiter.js';
 import { createSubLogger } from '../infra/logger.js';
 import { version } from '../version.js';
 
@@ -28,7 +29,20 @@ export function handleWebSocketConnection(ws: WebSocket, req: IncomingMessage): 
     alive: true,
   };
 
-  log.info({ connId, ip: req.socket.remoteAddress }, 'WebSocket connection opened');
+  const ip = req.socket.remoteAddress || 'unknown';
+  log.info({ connId, ip }, 'WebSocket connection opened');
+
+  // Rate-limit / ban check on connect
+  if (isBanned(ip)) {
+    log.warn({ connId, ip }, 'Banned IP attempted WS connect');
+    ws.close(4029, 'Too many requests');
+    return;
+  }
+  if (!checkRateLimit(ip, 'ws', cfg.rateLimit)) {
+    log.warn({ connId, ip }, 'WS rate limit exceeded');
+    ws.close(4029, 'Too many requests');
+    return;
+  }
 
   // Authenticate from request (token in header or query)
   try {
@@ -75,7 +89,9 @@ export function handleWebSocketConnection(ws: WebSocket, req: IncomingMessage): 
           sendHelloOk(socket, cfg);
           addClient(socket);
           registerSocket(socket);
+          resetAuthFailures(ip);
         } catch (err) {
+          recordAuthFailure(ip, cfg.rateLimit);
           ws.send(JSON.stringify({
             type: 'res',
             id: frame.id || '0',
