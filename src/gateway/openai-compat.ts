@@ -2,6 +2,8 @@ import { Router, type Request, type Response } from 'express';
 import { runAgent } from '../agents/runner.js';
 import { resolveAgent } from '../agents/agent-scope.js';
 import { getConfig } from '../config/loader.js';
+import { listProviders } from '../providers/registry.js';
+import { fetchModelsForProvider } from '../providers/fetch-models.js';
 import { buildAgentMainSessionKey } from '../routing/session-key.js';
 import { generateId } from '../shared/utils.js';
 import { createSubLogger } from '../infra/logger.js';
@@ -115,16 +117,24 @@ export function createOpenAICompatRouter(): Router {
     }
   });
 
-  // GET /v1/models
-  router.get('/v1/models', (_req: Request, res: Response) => {
-    const cfg = getConfig();
-    const models = cfg.agents.list.map((a) => ({
-      id: a.model,
-      object: 'model',
-      created: 0,
-      owned_by: 'mineclaw',
-    }));
-    res.json({ object: 'list', data: models });
+  // GET /v1/models — live fetch, namespaced as provider:modelId
+  router.get('/v1/models', async (_req: Request, res: Response) => {
+    try {
+      const entries = listProviders();
+      const results = await Promise.all(entries.map(fetchModelsForProvider));
+      const data = results.flatMap((r) =>
+        r.models.map((m) => ({
+          id: `${r.providerId}:${m.id}`,
+          object: 'model' as const,
+          created: m.created ?? 0,
+          owned_by: r.providerId,
+        })),
+      );
+      res.json({ object: 'list', data });
+    } catch (err) {
+      log.error({ err }, 'Failed to list models');
+      res.status(500).json({ error: { message: 'Failed to fetch models' } });
+    }
   });
 
   return router;

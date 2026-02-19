@@ -1,6 +1,7 @@
 import type { ProviderConfig } from '../config/types.js';
 import type { ProviderEntry } from './types.js';
 import { createModelFromConfig } from './create-model.js';
+import { invalidateModelCache } from './fetch-models.js';
 import { createSubLogger } from '../infra/logger.js';
 
 const log = createSubLogger('providers');
@@ -29,6 +30,7 @@ export function clearProviders(): void {
 }
 
 export function initProvidersFromConfig(configs: ProviderConfig[]): void {
+  invalidateModelCache();
   clearProviders();
   for (const config of configs) {
     registerProvider(config);
@@ -39,7 +41,7 @@ export function initProvidersFromConfig(configs: ProviderConfig[]): void {
 
 function registerBuiltInProviders(): void {
   // Auto-register providers based on available API keys
-  if ((process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN) && !providers.has('anthropic')) {
+  if (process.env.ANTHROPIC_AUTH_TOKEN && !providers.has('anthropic')) {
     registerProvider({ id: 'anthropic', type: 'anthropic' });
   }
   if (process.env.OPENAI_API_KEY && !providers.has('openai')) {

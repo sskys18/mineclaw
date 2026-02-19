@@ -6,6 +6,7 @@ import { runAgent, abortRun } from '../agents/runner.js';
 import { resolveAgent, listAgents } from '../agents/agent-scope.js';
 import { getSessionManager } from '../sessions/manager.js';
 import { listProviders } from '../providers/registry.js';
+import { fetchModelsForProvider } from '../providers/fetch-models.js';
 import { buildAgentMainSessionKey } from '../routing/session-key.js';
 import { getChannelStatuses } from '../channels/registry.js';
 import { listSkills } from '../skills/loader.js';
@@ -214,12 +215,14 @@ export function getFoundationMethods(): Record<string, RpcHandler> {
 
     // --- Models ---
     'models.list': async () => {
-      const providers = listProviders();
+      const entries = listProviders();
+      const results = await Promise.all(entries.map(fetchModelsForProvider));
       return {
-        providers: providers.map((p) => ({
-          id: p.config.id,
-          type: p.config.type,
-          models: p.config.models || [],
+        providers: results.map((r) => ({
+          id: r.providerId,
+          type: entries.find((e) => e.config.id === r.providerId)?.config.type,
+          models: r.models.map((m) => m.id),
+          ...(r.error ? { error: r.error } : {}),
         })),
       };
     },
