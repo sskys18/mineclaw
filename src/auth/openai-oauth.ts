@@ -35,7 +35,9 @@ function buildAuthorizeURL(codeChallenge: string, state: string, port: number): 
     state,
     code_challenge: codeChallenge,
     code_challenge_method: 'S256',
+    id_token_add_organizations: 'true',
     codex_cli_simplified_flow: 'true',
+    originator: 'codex_cli_rs',
   });
   return `${ISSUER}/oauth/authorize?${params.toString()}`;
 }
@@ -106,14 +108,14 @@ interface TokenResponse {
 async function exchangeCode(code: string, codeVerifier: string, port: number): Promise<TokenResponse> {
   const res = await fetch(`${ISSUER}/oauth/token`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
       grant_type: 'authorization_code',
       code,
       redirect_uri: `http://localhost:${port}/auth/callback`,
       client_id: CLIENT_ID,
       code_verifier: codeVerifier,
-    }),
+    }).toString(),
   });
 
   if (!res.ok) {
@@ -127,14 +129,14 @@ async function exchangeCode(code: string, codeVerifier: string, port: number): P
 async function exchangeForApiKey(idToken: string): Promise<string> {
   const res = await fetch(`${ISSUER}/oauth/token`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
       grant_type: 'urn:ietf:params:oauth:grant-type:token-exchange',
       client_id: CLIENT_ID,
       requested_token: 'openai-api-key',
       subject_token: idToken,
       subject_token_type: 'urn:ietf:params:oauth:token-type:id_token',
-    }),
+    }).toString(),
   });
 
   if (!res.ok) {
@@ -184,9 +186,16 @@ export async function login(): Promise<{ apiKey: string }> {
   console.log('Exchanging authorization code...');
   const tokens = await exchangeCode(code, codeVerifier, port);
 
-  // Exchange id_token for OpenAI API key
-  console.log('Obtaining API key...');
-  const apiKey = await exchangeForApiKey(tokens.id_token);
+  // Try exchanging id_token for a permanent OpenAI API key
+  let apiKey: string;
+  try {
+    console.log('Obtaining API key...');
+    apiKey = await exchangeForApiKey(tokens.id_token);
+  } catch {
+    // Token exchange not available — use access_token as bearer token
+    console.log('API key exchange unavailable, using access token directly.');
+    apiKey = tokens.access_token;
+  }
 
   // Save credentials
   saveCredentials({
