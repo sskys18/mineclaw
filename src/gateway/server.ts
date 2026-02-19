@@ -1,8 +1,10 @@
 import { createServer, type Server } from 'node:http';
 import express from 'express';
 import { WebSocketServer } from 'ws';
-import { loadConfig, getConfig } from '../config/loader.js';
-import { ensureDataDirs } from '../infra/paths.js';
+import { existsSync } from 'node:fs';
+import { loadConfig, getConfig, writeDefaultConfig } from '../config/loader.js';
+import { ensureDataDirs, configFilePath } from '../infra/paths.js';
+import { runInteractiveSetup } from '../config/setup.js';
 import { initLogger, createSubLogger } from '../infra/logger.js';
 import { registerMethods } from './rpc-router.js';
 import { getFoundationMethods } from './rpc-methods.js';
@@ -47,6 +49,16 @@ export async function startGateway(opts: GatewayOptions = {}): Promise<void> {
   // Initialize
   initLogger(opts.logLevel || 'info');
   ensureDataDirs();
+
+  // First-run setup: prompt interactively or write defaults
+  const cfgPath = opts.configPath || configFilePath();
+  if (!existsSync(cfgPath)) {
+    if (process.stdin.isTTY) {
+      await runInteractiveSetup();
+    } else {
+      writeDefaultConfig(cfgPath);
+    }
+  }
 
   const cfg = loadConfig(opts.configPath);
   const { host, port } = cfg.gateway;
