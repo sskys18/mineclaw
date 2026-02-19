@@ -40,8 +40,19 @@ export function initProvidersFromConfig(configs: ProviderConfig[]): void {
 }
 
 function registerBuiltInProviders(): void {
+  // Load stored OpenAI credentials if no env var set
+  if (!process.env.OPENAI_API_KEY) {
+    try {
+      const { loadCredentials } = require('../auth/openai-oauth.js');
+      const creds = loadCredentials();
+      if (creds?.apiKey) process.env.OPENAI_API_KEY = creds.apiKey;
+    } catch {
+      // openai-oauth module may not be available during init
+    }
+  }
+
   // Auto-register providers based on available API keys
-  if (process.env.ANTHROPIC_AUTH_TOKEN && !providers.has('anthropic')) {
+  if (process.env.ANTHROPIC_API_KEY && !providers.has('anthropic')) {
     registerProvider({ id: 'anthropic', type: 'anthropic' });
   }
   if (process.env.OPENAI_API_KEY && !providers.has('openai')) {

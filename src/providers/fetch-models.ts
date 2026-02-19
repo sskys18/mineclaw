@@ -83,7 +83,6 @@ interface ProviderConfig {
   baseURL?: string;
   profile?: {
     apiKey?: string;
-    authToken?: string;
     headers?: Record<string, string>;
   };
   models?: string[];
@@ -91,15 +90,12 @@ interface ProviderConfig {
 
 async function fetchAnthropic(config: ProviderConfig): Promise<ModelInfo[]> {
   const baseURL = config.baseURL || 'https://api.anthropic.com';
-  const authToken = config.profile?.authToken || process.env.ANTHROPIC_AUTH_TOKEN;
-  const apiKey = config.profile?.apiKey;
+  const apiKey = config.profile?.apiKey || process.env.ANTHROPIC_API_KEY;
 
   const headers: Record<string, string> = {
     'anthropic-version': '2023-06-01',
   };
-  if (authToken) {
-    headers['Authorization'] = `Bearer ${authToken}`;
-  } else if (apiKey) {
+  if (apiKey) {
     headers['x-api-key'] = apiKey;
   }
 

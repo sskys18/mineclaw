@@ -194,6 +194,22 @@ program
   });
 
 program
+  .command('login')
+  .description('Log in via OpenAI (Codex) OAuth to get an API key from your ChatGPT subscription')
+  .action(async () => {
+    const { ensureDataDirs } = await import('./infra/paths.js');
+    ensureDataDirs();
+    const { login } = await import('./auth/openai-oauth.js');
+    try {
+      await login();
+      console.log('Logged in. API key stored at ~/.mineclaw/state/auth/openai.json');
+    } catch (err) {
+      console.error('Login failed:', err instanceof Error ? err.message : err);
+      process.exit(1);
+    }
+  });
+
+program
   .command('backup')
   .description('Run backup')
   .option('-d, --dir <path>', 'Data directory')

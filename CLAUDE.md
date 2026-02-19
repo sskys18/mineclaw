@@ -24,6 +24,7 @@ bun run dev              # Dev mode with watch
 bun run start            # Production start
 bun run ui:dev           # Dev web panel
 bun run ui:build         # Build web panel
+mineclaw login           # OpenAI OAuth login (Codex flow, ChatGPT subscription)
 ```
 
 ## Project Structure
@@ -43,7 +44,7 @@ src/
   skills/     # SKILL.md discovery, built-in skills
   hooks/      # Event dispatcher, HOOK.md discovery
   cron/       # Scheduler, SQLite store, executor
-  auth/       # Ed25519 device identity, pairing, rate limiter
+  auth/       # Ed25519 device identity, pairing, rate limiter, OpenAI OAuth
   infra/      # Logger, paths, env helpers, mDNS
   shared/     # Errors, typed events, utils
 ui/           # Lit 3.x web panel (separate package)
@@ -82,6 +83,9 @@ Provider keys auto-register providers (no config needed):
 - `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY`
 - `DEEPSEEK_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`
 - `TELEGRAM_BOT_TOKEN`, `MINECLAW_TOKEN`, `MINECLAW_PORT`, `MINECLAW_HOST`
+
+`mineclaw login` provides OpenAI auth via Codex OAuth (ChatGPT Plus/Pro subscription → API key).
+Stored credentials at `~/.mineclaw/state/auth/openai.json` auto-load when `OPENAI_API_KEY` is unset.
 
 ## Data Directory
 

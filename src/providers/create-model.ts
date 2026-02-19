@@ -20,25 +20,11 @@ export function createModelFromConfig(config: ProviderConfig, modelId: string): 
 }
 
 function createAnthropicModel(config: ProviderConfig, modelId: string): LanguageModel {
-  // Dynamic import to avoid loading unused providers
   const { createAnthropic } = require('@ai-sdk/anthropic');
-  const authToken = config.profile?.authToken || process.env.ANTHROPIC_AUTH_TOKEN;
-  const apiKey = config.profile?.apiKey;
-
   const provider = createAnthropic({
-    // If using OAuth token, pass placeholder apiKey to avoid loadApiKey error
-    apiKey: authToken ? 'oauth-placeholder' : (apiKey ?? ''),
+    apiKey: config.profile?.apiKey || process.env.ANTHROPIC_API_KEY || '',
     ...(config.baseURL && { baseURL: config.baseURL }),
     ...(config.profile?.headers && { headers: config.profile.headers }),
-    // Custom fetch to swap x-api-key → Authorization: Bearer when using OAuth
-    ...(authToken && {
-      fetch: (url: string | URL | Request, init?: RequestInit) => {
-        const headers = new Headers(init?.headers);
-        headers.delete('x-api-key');
-        headers.set('Authorization', `Bearer ${authToken}`);
-        return globalThis.fetch(url, { ...init, headers });
-      },
-    }),
   });
   return provider(modelId);
 }

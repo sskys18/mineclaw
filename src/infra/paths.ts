@@ -19,6 +19,7 @@ export function ensureDataDirs(): void {
     base,
     resolve(base, 'state'),
     resolve(base, 'state', 'identity'),
+    resolve(base, 'state', 'auth'),
     resolve(base, 'memory'),
     resolve(base, 'media'),
     resolve(base, 'backups'),
@@ -55,6 +56,10 @@ export function deviceIdentityPath(): string {
 
 export function pairedDevicesPath(): string {
   return resolveDataPath('paired-devices.json');
+}
+
+export function openaiCredentialsPath(): string {
+  return resolveDataPath('state', 'auth', 'openai.json');
 }
 
 export function auditLogPath(): string {
