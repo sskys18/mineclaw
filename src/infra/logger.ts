@@ -1,0 +1,51 @@
+import pino from 'pino';
+import { resolve } from 'node:path';
+import { mkdirSync, appendFileSync } from 'node:fs';
+import { getDataDir } from './paths.js';
+
+let rootLogger: pino.Logger | null = null;
+
+export function initLogger(level = 'info'): pino.Logger {
+  if (rootLogger) return rootLogger;
+
+  rootLogger = pino({
+    level,
+    transport: {
+      target: 'pino-pretty',
+      options: {
+        colorize: true,
+        translateTime: 'HH:MM:ss',
+        ignore: 'pid,hostname',
+      },
+    },
+  });
+
+  return rootLogger;
+}
+
+export function getLogger(): pino.Logger {
+  if (!rootLogger) return initLogger();
+  return rootLogger;
+}
+
+export function createSubLogger(name: string): pino.Logger {
+  return getLogger().child({ subsystem: name });
+}
+
+export function auditLog(entry: {
+  event: string;
+  actor?: string;
+  details?: Record<string, unknown>;
+}): void {
+  try {
+    const logsDir = resolve(getDataDir(), 'logs');
+    mkdirSync(logsDir, { recursive: true });
+    const line = JSON.stringify({
+      ts: new Date().toISOString(),
+      ...entry,
+    });
+    appendFileSync(resolve(logsDir, 'audit.jsonl'), line + '\n');
+  } catch {
+    // Audit logging is best-effort
+  }
+}

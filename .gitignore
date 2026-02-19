@@ -8,9 +8,19 @@ openclaw/
 .DS_Store
 Thumbs.db
 
-# Node
+# Dependencies
 node_modules/
+
+# Build output
+dist/
+ui/dist/
 
 # Environment
 .env
 .env.local
+
+# Data directory
+.mineclaw/
+
+# Logs
+*.log
