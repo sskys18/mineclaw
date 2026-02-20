@@ -20,27 +20,45 @@ program
   .action(async (opts) => {
     if (opts.port) process.env.MINECLAW_PORT = opts.port;
     if (opts.host) process.env.MINECLAW_HOST = opts.host;
+
+    // Pre-check port availability (Bun throws uncatchable errors on EADDRINUSE)
+    const portNum = parseInt(opts.port || process.env.MINECLAW_PORT || '3100', 10);
+    const host = opts.host || process.env.MINECLAW_HOST || '0.0.0.0';
+    const { connect } = await import('node:net');
+    const inUse = await new Promise<boolean>((resolve) => {
+      const sock = connect(portNum, host === '0.0.0.0' ? '127.0.0.1' : host);
+      sock.once('connect', () => { sock.destroy(); resolve(true); });
+      sock.once('error', () => resolve(false));
+      sock.setTimeout(2000, () => { sock.destroy(); resolve(false); });
+    });
+    if (inUse) {
+      console.error(`Error: Port ${portNum} is already in use.`);
+      console.error('  Kill the existing process or use: mineclaw gateway -p <other-port>');
+      process.exit(1);
+    }
+
     const { startGateway } = await import('./gateway/server.js');
-    await startGateway({ configPath: opts.config, logLevel: opts.logLevel });
+    try {
+      await startGateway({ configPath: opts.config, logLevel: opts.logLevel });
+    } catch (err: unknown) {
+      console.error(`Error: ${err instanceof Error ? err.message : err}`);
+      process.exit(1);
+    }
   });
 
 program
   .command('init')
-  .description('Initialize config directory')
+  .description('Interactive setup wizard')
   .option('-d, --dir <path>', 'Data directory')
+  .option('--no-auth', 'Skip OAuth login flows')
   .action(async (opts) => {
     if (opts.dir) process.env.MINECLAW_DATA_DIR = opts.dir;
     const { ensureDataDirs } = await import('./infra/paths.js');
-    const { writeDefaultConfig } = await import('./config/loader.js');
     const { initLogger } = await import('./infra/logger.js');
     initLogger();
     ensureDataDirs();
-    try {
-      writeDefaultConfig();
-      console.log('Mineclaw initialized. Edit ~/.mineclaw/config.json5 to configure.');
-    } catch (err) {
-      console.log(`Config already exists. ${err}`);
-    }
+    const { runInit } = await import('./config/setup.js');
+    await runInit({ skipAuth: !opts.auth });
   });
 
 program

@@ -65,6 +65,23 @@ export function writeDefaultConfig(path?: string): void {
   log.info({ path: configPath }, 'Default config written');
 }
 
+export function writeConfigFromSetup(overrides: Record<string, unknown>): void {
+  const configPath = getConfigPath();
+  const defaults = JSON.parse(JSON.stringify(getDefaultConfig()));
+  const merged = deepMerge(defaults, overrides);
+
+  const result = MineclawConfigSchema.safeParse(merged);
+  if (!result.success) {
+    const issues = result.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join(', ');
+    throw new ConfigError(`Invalid config from setup: ${issues}`, result.error.issues);
+  }
+
+  const content = JSON5.stringify(result.data, null, 2);
+  writeFileSync(configPath, content, 'utf-8');
+  currentConfig = result.data;
+  log.info({ path: configPath }, 'Config written from setup');
+}
+
 export function saveConfig(patch: Record<string, unknown>): void {
   const configPath = getConfigPath();
   const current = getConfig();

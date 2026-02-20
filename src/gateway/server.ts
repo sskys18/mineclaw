@@ -2,7 +2,7 @@ import { createServer, type Server } from 'node:http';
 import express from 'express';
 import { WebSocketServer } from 'ws';
 import { existsSync } from 'node:fs';
-import { loadConfig, getConfig, writeDefaultConfig } from '../config/loader.js';
+import { loadConfig, getConfig } from '../config/loader.js';
 import { ensureDataDirs, configFilePath } from '../infra/paths.js';
 import { initLogger, createSubLogger } from '../infra/logger.js';
 import { registerMethods } from './rpc-router.js';
@@ -49,10 +49,11 @@ export async function startGateway(opts: GatewayOptions = {}): Promise<void> {
   initLogger(opts.logLevel || 'info');
   ensureDataDirs();
 
-  // First run: write default config to disk so the user has a file to edit
+  // First run: interactive setup (or auto-detect in non-TTY)
   const cfgPath = opts.configPath || configFilePath();
   if (!existsSync(cfgPath)) {
-    writeDefaultConfig(cfgPath);
+    const { runInit } = await import('../config/setup.js');
+    await runInit();
   }
 
   const cfg = loadConfig(opts.configPath);
@@ -115,11 +116,11 @@ export async function startGateway(opts: GatewayOptions = {}): Promise<void> {
 
   // Start listening
   await new Promise<void>((resolve, reject) => {
+    httpServer!.on('error', reject);
     httpServer!.listen(port, host, () => {
       log.info({ host, port }, `Gateway listening on ${host}:${port}`);
       resolve();
     });
-    httpServer!.on('error', reject);
   });
 
   // Start config hot-reload watcher

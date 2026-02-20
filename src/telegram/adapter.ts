@@ -60,6 +60,11 @@ export class TelegramAdapter implements ChannelPlugin {
     this.bot.on('message:photo', (ctx) => this.handleMediaMessage(ctx, 'photo'));
     this.bot.on('message:document', (ctx) => this.handleMediaMessage(ctx, 'document'));
 
+    // Log errors from grammY's internal polling loop
+    this.bot.catch((err) => {
+      log.error({ err: err.error, ctx: err.ctx?.chat?.id }, 'Telegram bot error');
+    });
+
     // Start bot
     const webhookCfg = cfg.telegram.webhook;
     if (webhookCfg?.enabled && webhookCfg.url) {
@@ -70,6 +75,8 @@ export class TelegramAdapter implements ChannelPlugin {
       this.running = true;
       log.info({ url: webhookCfg.url }, 'Telegram webhook set');
     } else {
+      // Clear any stale webhook before starting long polling
+      await this.bot.api.deleteWebhook();
       // Long polling
       this.bot.start({
         onStart: () => {
