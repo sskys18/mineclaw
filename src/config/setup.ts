@@ -307,7 +307,39 @@ export async function runInit(opts: InitOptions = {}): Promise<void> {
         telegramAllowedUsers = allowedInput.split(',').map((s) => parseInt(s.trim(), 10)).filter((n) => !isNaN(n));
       }
 
-      telegramEnabled = true;
+      // Validate token and send test message
+      console.log('  Verifying bot token...');
+      try {
+        const meRes = await fetch(`https://api.telegram.org/bot${telegramToken}/getMe`);
+        const meData = await meRes.json() as { ok: boolean; result?: { first_name?: string; username?: string } };
+        if (!meData.ok) throw new Error('Invalid token');
+        const botName = meData.result?.username || meData.result?.first_name || 'bot';
+        console.log(`  Bot @${botName} connected!`);
+
+        // Send test message to each allowed user
+        for (const userId of telegramAllowedUsers) {
+          try {
+            await fetch(`https://api.telegram.org/bot${telegramToken}/sendMessage`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ chat_id: userId, text: `Mineclaw setup complete. Bot @${botName} is ready.` }),
+            });
+            console.log(`  Test message sent to ${userId}`);
+          } catch {
+            console.log(`  Could not send test message to ${userId} (they may need to /start the bot first)`);
+          }
+        }
+      } catch {
+        console.log('  Warning: Could not verify bot token. Check the token and try again.');
+        const retry = await rl.question('  Continue anyway? (Y/n): ');
+        if (retry.trim().toLowerCase() === 'n') {
+          telegramEnabled = false;
+          telegramToken = '';
+          telegramAllowedUsers = [];
+        }
+      }
+
+      if (telegramToken) telegramEnabled = true;
     }
 
     // ── Write config ──
