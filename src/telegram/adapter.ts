@@ -75,12 +75,25 @@ export class TelegramAdapter implements ChannelPlugin {
       this.running = true;
       log.info({ url: webhookCfg.url }, 'Telegram webhook set');
     } else {
+      // Verify token before starting (getMe is called by bot.start anyway)
+      try {
+        await this.bot.api.getMe();
+      } catch (err) {
+        log.error({ err }, 'Telegram bot token is invalid — skipping Telegram');
+        this.bot = null;
+        return;
+      }
+
       // Clear any stale webhook before starting long polling
-      await this.bot.api.deleteWebhook();
-      // Long polling
+      try {
+        await this.bot.api.deleteWebhook();
+      } catch (err) {
+        log.warn({ err }, 'Failed to clear webhook');
+      }
+
+      // Long polling (fire-and-forget, errors go to bot.catch)
       this.bot.start({
         onStart: () => {
-          this.running = true;
           log.info('Telegram bot started (polling)');
         },
       });
