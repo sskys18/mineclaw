@@ -187,6 +187,7 @@ export async function startGateway(opts: GatewayOptions = {}): Promise<void> {
       httpServer.close();
     }
     log.info('Gateway shut down');
+    process.exit(0);
   };
 
   process.on('SIGINT', shutdown);
