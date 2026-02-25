@@ -267,38 +267,16 @@ export async function runInit(opts: InitOptions = {}): Promise<void> {
     let telegramToken = '';
     let telegramAllowedUsers: number[] = [];
 
-    const envTelegramToken = process.env.TELEGRAM_BOT_TOKEN;
-    const defaultTelegram = envTelegramToken ? 'Y' : 'N';
-    if (envTelegramToken) {
-      console.log(`  TELEGRAM_BOT_TOKEN detected in environment.`);
-    }
-
-    const connectTelegram = await rl.question(`  Connect Telegram bot? (y/N) [${defaultTelegram}]: `);
-    const wantsTelegram = connectTelegram.trim().toLowerCase() === 'y' || (connectTelegram.trim() === '' && defaultTelegram === 'Y');
+    const connectTelegram = await rl.question('  Connect Telegram bot? (y/N) [N]: ');
+    const wantsTelegram = connectTelegram.trim().toLowerCase() === 'y';
 
     if (wantsTelegram) {
-      // Prompt for bot token (pre-fill from env if available)
-      if (envTelegramToken) {
-        const masked = envTelegramToken.slice(0, 6) + '...' + envTelegramToken.slice(-4);
-        const useEnv = await rl.question(`  Use detected token (${masked})? (Y/n): `);
-        const answer = useEnv.trim().toLowerCase();
-        if (answer === '' || answer === 'y' || answer === 'yes') {
-          telegramToken = envTelegramToken;
-        } else if (answer !== 'n' && answer !== 'no' && useEnv.trim().includes(':')) {
-          // User pasted a bot token directly — use it
-          telegramToken = useEnv.trim();
-        }
-        // Otherwise (typed 'n' or something else): fall through to manual prompt
-      }
-
-      if (!telegramToken) {
-        while (!telegramToken) {
-          const entered = await rl.question('  Bot token (from @BotFather): ');
-          if (entered.trim()) {
-            telegramToken = entered.trim();
-          } else {
-            console.log('  Bot token is required.');
-          }
+      while (!telegramToken) {
+        const entered = await rl.question('  Bot token (from @BotFather): ');
+        if (entered.trim()) {
+          telegramToken = entered.trim();
+        } else {
+          console.log('  Bot token is required.');
         }
       }
 
@@ -354,8 +332,7 @@ export async function runInit(opts: InitOptions = {}): Promise<void> {
           {
             id: 'main',
             displayName: 'Mineclaw',
-            model: chosenModel,
-            ...(chosenDef.id !== 'anthropic' ? { provider: chosenDef.id } : {}),
+            model: `${chosenDef.id}:${chosenModel}`,
             systemPrompt: 'You are Mineclaw, a helpful personal AI assistant.',
             maxSteps: 10,
           },
@@ -419,8 +396,7 @@ function runNonInteractive(): void {
         {
           id: 'main',
           displayName: 'Mineclaw',
-          model: chosenDef.defaultModel,
-          ...(chosenDef.id !== 'anthropic' ? { provider: chosenDef.id } : {}),
+          model: `${chosenDef.id}:${chosenDef.defaultModel}`,
           systemPrompt: 'You are Mineclaw, a helpful personal AI assistant.',
           maxSteps: 10,
         },

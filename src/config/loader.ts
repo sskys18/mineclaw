@@ -119,20 +119,22 @@ function deepMerge(target: Record<string, unknown>, source: Record<string, unkno
 function applyEnvOverrides(config: Record<string, unknown>): Record<string, unknown> {
   const result = { ...config };
 
-  // Gateway overrides
+  // Gateway overrides (env fills in missing values only)
   if (process.env.MINECLAW_HOST || process.env.MINECLAW_PORT || process.env.MINECLAW_TOKEN) {
     const gw = (result.gateway as Record<string, unknown>) || {};
-    if (process.env.MINECLAW_HOST) gw.host = process.env.MINECLAW_HOST;
-    if (process.env.MINECLAW_PORT) gw.port = parseInt(process.env.MINECLAW_PORT, 10);
-    if (process.env.MINECLAW_TOKEN) gw.token = process.env.MINECLAW_TOKEN;
-    if (process.env.HEALTHCHECK_PING_URL) gw.healthcheckPingUrl = process.env.HEALTHCHECK_PING_URL;
+    if (process.env.MINECLAW_HOST && !gw.host) gw.host = process.env.MINECLAW_HOST;
+    if (process.env.MINECLAW_PORT && !gw.port) gw.port = parseInt(process.env.MINECLAW_PORT, 10);
+    if (process.env.MINECLAW_TOKEN && !gw.token) gw.token = process.env.MINECLAW_TOKEN;
+    if (process.env.HEALTHCHECK_PING_URL && !gw.healthcheckPingUrl) gw.healthcheckPingUrl = process.env.HEALTHCHECK_PING_URL;
     result.gateway = gw;
   }
 
-  // Telegram override
+  // Telegram override (env fills in missing token, does not replace config)
   if (process.env.TELEGRAM_BOT_TOKEN) {
     const tg = (result.telegram as Record<string, unknown>) || {};
-    tg.token = process.env.TELEGRAM_BOT_TOKEN;
+    if (!tg.token) {
+      tg.token = process.env.TELEGRAM_BOT_TOKEN;
+    }
     if (!('enabled' in tg)) tg.enabled = true;
     result.telegram = tg;
   }

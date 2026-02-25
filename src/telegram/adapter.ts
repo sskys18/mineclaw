@@ -22,7 +22,7 @@ export class TelegramAdapter implements ChannelPlugin {
 
   async start(): Promise<void> {
     const cfg = getConfig();
-    const token = cfg.telegram.token || process.env.TELEGRAM_BOT_TOKEN;
+    const token = cfg.telegram.token;
 
     if (!token) {
       log.warn('Telegram bot token not configured, skipping');
